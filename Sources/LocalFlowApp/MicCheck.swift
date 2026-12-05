@@ -66,20 +66,21 @@ enum MicCheck {
         let previewSamples = await recorder.previewAudio(maximumSamples: .max)?.totalSamples ?? 0
         preview?.cancel()
         let stopBegan = clock.now
-        let recording = try await recorder.stop()
+        let recording = await recorder.stop()
+        let samples = try await recording.samples()
         let stopMilliseconds = DictationPipeline.milliseconds(clock.now - stopBegan)
-        _ = try await recognizer.transcribe(recording.samples)
+        _ = try await recognizer.transcribe(samples)
         let releaseToTranscript = DictationPipeline.milliseconds(clock.now - stopBegan)
         let previewEnd = await preview?.value
-        let speech = try? await detector.speechSeconds(recording.samples)
-        let peak = recording.samples.reduce(0) { max($0, abs($1)) }
+        let speech = try? await detector.speechSeconds(samples)
+        let peak = samples.reduce(0) { max($0, abs($1)) }
         let fields = [
           "round \(round)",
           "start \(Int(startMilliseconds)) ms",
           "stop+resample \(Int(stopMilliseconds)) ms",
           "release->transcript \(Int(releaseToTranscript)) ms",
           "preview \(withPreview ? "on (\(previewPasses.withLock { $0 }) passes, \(previewEnd.map { "\($0)" } ?? "-"))" : "off")",
-          "samples \(recording.samples.count) (expected ~\(Int(seconds * Double(DictationPipeline.sampleRate))))",
+          "samples \(samples.count) (expected ~\(Int(seconds * Double(DictationPipeline.sampleRate))))",
           "level updates \(levelUpdates)",
           "preview samples \(previewSamples)",
           "peak \(peak.formatted(.number.precision(.fractionLength(4))))",

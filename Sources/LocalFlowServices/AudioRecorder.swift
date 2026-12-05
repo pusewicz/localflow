@@ -9,9 +9,14 @@ public struct LevelSnapshot: Sendable {
 }
 
 public struct Recording: Sendable {
-  public var samples: [Float]
+  public var nativeSamples: [Float]
+  public var sampleRate: Double
   public var droppedSamples: Int
   public var engineStoppedEarly: Bool
+
+  public func samples() async throws(AudioError) -> [Float] {
+    try await Resampler.resample(nativeSamples, from: sampleRate, to: AudioRecorder.outputSampleRate)
+  }
 }
 
 public actor AudioRecorder {
@@ -75,9 +80,9 @@ public actor AudioRecorder {
     try rebuildEngine()
   }
 
-  public func stop() async throws(AudioError) -> Recording {
+  public func stop() -> Recording {
     guard isRecording, let engine, let ring else {
-      return Recording(samples: [], droppedSamples: 0, engineStoppedEarly: false)
+      return Recording(nativeSamples: [], sampleRate: Self.outputSampleRate, droppedSamples: 0, engineStoppedEarly: false)
     }
     let stoppedEarly = !engine.isRunning
     engine.stop()
@@ -89,8 +94,7 @@ public actor AudioRecorder {
     var native: [Float] = []
     swap(&native, &captured)
     preview.removeAll(keepingCapacity: true)
-    let samples = try await Resampler.resample(native, from: inputRate, to: Self.outputSampleRate)
-    return Recording(samples: samples, droppedSamples: ring.dropped, engineStoppedEarly: stoppedEarly)
+    return Recording(nativeSamples: native, sampleRate: inputRate, droppedSamples: ring.dropped, engineStoppedEarly: stoppedEarly)
   }
 
   public func previewAudio(maximumSamples: Int) -> PreviewAudio? {

@@ -254,14 +254,9 @@ final class AppController: NSObject, NSApplicationDelegate {
     let clock = ContinuousClock()
     let releasedAt = clock.now
     let id = active.id
-    let stop = Task { [recorder, log] () -> Recording? in
+    let stop = Task { [recorder] () -> Recording? in
       guard (try? await active.start.value) != nil else { return nil }
-      do {
-        return try await recorder.stop()
-      } catch {
-        log.error("#\(id) record stop failed: \(error)")
-        return nil
-      }
+      return await recorder.stop()
     }
     pendingStop = stop
 
@@ -279,7 +274,16 @@ final class AppController: NSObject, NSApplicationDelegate {
       if recording.engineStoppedEarly {
         log.error("#\(id) audio engine stopped during recording (input device changed?)")
       }
-      let report = await DictationPipeline.run(recording.samples, stages: stages)
+      let samples: [Float]
+      do {
+        samples = try await recording.samples()
+      } catch {
+        log.error("#\(id) resampling failed: \(error)")
+        overlay.finish(id: id, text: nil)
+        await previous?.value
+        return
+      }
+      let report = await DictationPipeline.run(samples, stages: stages)
       await previous?.value
       if let text = report.textToInsert {
         await paster.paste(text)
