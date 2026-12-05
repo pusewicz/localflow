@@ -40,6 +40,25 @@ struct ResamplerTests {
         #expect(try await Resampler.resample([], from: 48_000, to: 16_000).isEmpty)
     }
 
+    @Test(arguments: [48_000.0, 44_100.0])
+    func streamingResamplerMatchesLengthAndToneAcrossChunks(_ rate: Double) throws {
+        let input = sine(frequency: 440, sampleRate: rate, seconds: 1)
+        let resampler = try StreamingResampler(from: rate, to: 16_000)
+        let chunk = Int(rate * 0.02)
+        var output: [Float] = []
+        var start = 0
+        while start < input.count {
+            let end = min(start + chunk, input.count)
+            try resampler.process(input.span.extracting(start..<end), appendingTo: &output)
+            start = end
+        }
+        #expect(abs(output.count - 16_000) <= 160)
+        let middle = output[1_600..<14_400]
+        let measuredFrequency = Double(zeroCrossings(middle)) / 2 / (Double(middle.count) / 16_000)
+        #expect(abs(measuredFrequency - 440) < 5)
+        #expect(abs(rms(middle) - Float(0.5 / 2.0.squareRoot())) < 0.02)
+    }
+
     @Test(arguments: [44_100.0, 24_000.0, 96_000.0])
     func handlesCommonDeviceRates(_ rate: Double) async throws {
         let input = sine(frequency: 300, sampleRate: rate, seconds: 0.5)

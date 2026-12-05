@@ -38,6 +38,7 @@ enum MicCheck {
                     }
                 }
 
+                let previewSamples = await recorder.previewAudio(maximumSamples: .max)?.totalSamples ?? 0
                 let stopBegan = clock.now
                 let recording = try await recorder.stop()
                 let stopMilliseconds = DictationPipeline.milliseconds(clock.now - stopBegan)
@@ -49,6 +50,7 @@ enum MicCheck {
                     "stop+resample \(Int(stopMilliseconds)) ms",
                     "samples \(recording.samples.count) (expected ~\(Int(seconds * Double(DictationPipeline.sampleRate))))",
                     "level updates \(levelUpdates)",
+                    "preview samples \(previewSamples)",
                     "peak \(peak.formatted(.number.precision(.fractionLength(4))))",
                     "speech \(speech.map { "\($0)s" } ?? "n/a")",
                     "dropped \(recording.droppedSamples)",

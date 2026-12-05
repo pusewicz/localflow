@@ -18,6 +18,71 @@ public enum AudioError: Error, Equatable, CustomStringConvertible {
     }
 }
 
+public final class StreamingResampler {
+    private let sourceFormat: AVAudioFormat
+    private let targetFormat: AVAudioFormat
+    private let converter: AVAudioConverter
+    private let ratio: Double
+
+    public init(from sourceRate: Double, to targetRate: Double) throws(AudioError) {
+        guard
+            let sourceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sourceRate, channels: 1, interleaved: false),
+            let targetFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: targetRate, channels: 1, interleaved: false),
+            let converter = AVAudioConverter(from: sourceFormat, to: targetFormat)
+        else { throw .converterUnavailable }
+        converter.sampleRateConverterQuality = AVAudioQuality.medium.rawValue
+        self.sourceFormat = sourceFormat
+        self.targetFormat = targetFormat
+        self.converter = converter
+        ratio = targetRate / sourceRate
+    }
+
+    public func reset() {
+        converter.reset()
+    }
+
+    public func process(_ samples: borrowing Span<Float>, appendingTo output: inout [Float]) throws(AudioError) {
+        guard !samples.isEmpty else { return }
+        guard let input = AVAudioPCMBuffer(pcmFormat: sourceFormat, frameCapacity: AVAudioFrameCount(samples.count)) else {
+            throw .converterUnavailable
+        }
+        input.frameLength = AVAudioFrameCount(samples.count)
+        let destination = input.floatChannelData![0]
+        for index in samples.indices {
+            destination[index] = samples[index]
+        }
+
+        let capacity = Int((Double(samples.count) * ratio).rounded(.up)) + 1_024
+        guard let converted = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: AVAudioFrameCount(capacity)) else {
+            throw .converterUnavailable
+        }
+        var fed = false
+        while true {
+            converted.frameLength = 0
+            var conversionError: NSError?
+            let status = converter.convert(to: converted, error: &conversionError) { _, inputStatus in
+                if fed {
+                    inputStatus.pointee = .noDataNow
+                    return nil
+                }
+                fed = true
+                inputStatus.pointee = .haveData
+                return input
+            }
+            if let conversionError { throw .conversionFailed(conversionError.localizedDescription) }
+            if converted.frameLength > 0 {
+                output.append(contentsOf: UnsafeBufferPointer(start: converted.floatChannelData![0], count: Int(converted.frameLength)))
+            }
+            switch status {
+            case .haveData: continue
+            case .inputRanDry, .endOfStream: return
+            case .error: throw .conversionFailed("converter returned an error status")
+            @unknown default: return
+            }
+        }
+    }
+}
+
 public enum Resampler {
     @concurrent
     public static func resample(_ samples: [Float], from sourceRate: Double, to targetRate: Double) async throws(AudioError) -> [Float] {

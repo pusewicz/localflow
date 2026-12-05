@@ -14,6 +14,12 @@ public struct Recording: Sendable {
     public var engineStoppedEarly: Bool
 }
 
+public struct PreviewAudio: Sendable {
+    public var samples: [Float]
+    public var isCropped: Bool
+    public var totalSamples: Int
+}
+
 public actor AudioRecorder {
     public static let outputSampleRate = Double(DictationPipeline.sampleRate)
     static let ringSeconds = 2.0
@@ -28,6 +34,9 @@ public actor AudioRecorder {
     private var ring: SampleRing?
     private var inputRate: Double = 0
     private var captured: [Float] = []
+    private var previewResampler: StreamingResampler?
+    private var preview: [Float] = []
+    private var previewFailed = false
     private var drainTask: Task<Void, Never>?
     private var isRecording = false
     private var configurationChanged = false
@@ -50,6 +59,9 @@ public actor AudioRecorder {
 
         ring.discardAll()
         captured.removeAll(keepingCapacity: true)
+        preview.removeAll(keepingCapacity: true)
+        previewResampler?.reset()
+        previewFailed = false
         let windowSize = max(Int(inputRate * Self.levelWindowSeconds), 1)
         meter.withLock { $0.reset(windowSize: windowSize) }
 
@@ -82,8 +94,15 @@ public actor AudioRecorder {
 
         var native: [Float] = []
         swap(&native, &captured)
+        preview.removeAll(keepingCapacity: true)
         let samples = try await Resampler.resample(native, from: inputRate, to: Self.outputSampleRate)
         return Recording(samples: samples, droppedSamples: ring.dropped, engineStoppedEarly: stoppedEarly)
+    }
+
+    public func previewAudio(maximumSamples: Int) -> PreviewAudio? {
+        guard isRecording, !previewFailed else { return nil }
+        let start = max(preview.count - maximumSamples, 0)
+        return PreviewAudio(samples: Array(preview[start...]), isCropped: start > 0, totalSamples: preview.count)
     }
 
     private func drainLoop() async {
@@ -99,6 +118,21 @@ public actor AudioRecorder {
         var updated = meter.withLock { $0 }
         updated.consume(captured.span.extracting(start...))
         meter.withLock { $0 = updated }
+        feedPreview(from: start)
+    }
+
+    private func feedPreview(from start: Int) {
+        guard !previewFailed else { return }
+        guard let previewResampler else {
+            preview.append(contentsOf: captured[start...])
+            return
+        }
+        do {
+            try previewResampler.process(captured.span.extracting(start...), appendingTo: &preview)
+        } catch {
+            previewFailed = true
+            log.error("live preview resampling failed: \(error)")
+        }
     }
 
     private func rebuildEngine() throws(AudioError) {
@@ -113,6 +147,7 @@ public actor AudioRecorder {
         }
 
         let ring = SampleRing(capacity: Int(format.sampleRate * Self.ringSeconds))
+        let resampler = format.sampleRate == Self.outputSampleRate ? nil : try StreamingResampler(from: format.sampleRate, to: Self.outputSampleRate)
         let sink = Self.makeSink(writingTo: ring)
         engine.attach(sink)
         do {
@@ -129,6 +164,7 @@ public actor AudioRecorder {
 
         self.engine = engine
         self.ring = ring
+        previewResampler = resampler
         inputRate = format.sampleRate
         log.info("audio input: \(Int(format.sampleRate)) Hz, \(format.channelCount) channel(s)")
     }
