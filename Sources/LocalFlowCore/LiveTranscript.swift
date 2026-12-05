@@ -15,6 +15,9 @@ public struct LiveTranscript: Equatable, Sendable {
         if cropped, current.count > 1 {
             current.removeFirst()
         }
+        if let last = current.last, last.hasSuffix("."), !last.hasSuffix("..") {
+            current[current.count - 1] = String(last.dropLast())
+        }
         let settled = Self.settledCount(previous: words, current: current)
         stable = Array(current[..<settled])
         tentative = Array(current[settled...])

@@ -21,8 +21,8 @@ struct LiveTranscriptTests {
     @Test func punctuationAndCaseChangesStayStable() {
         var live = LiveTranscript()
         live.update("send the report", isCropped: false)
-        live.update("Send the report.", isCropped: false)
-        #expect(live.stable == ["Send", "the", "report."])
+        live.update("Send, the Report", isCropped: false)
+        #expect(live.stable == ["Send,", "the", "Report"])
         #expect(live.tentative.isEmpty)
     }
 
@@ -41,6 +41,15 @@ struct LiveTranscriptTests {
         #expect(live.isCropped)
         #expect(live.stable == ["three", "four", "five"])
         #expect(live.tentative == ["six"])
+    }
+
+    @Test func dropsProvisionalFullStopFromTheLastWord() {
+        var live = LiveTranscript()
+        live.update("Send it to Anna. Then call", isCropped: false)
+        live.update("Send it to Anna. Then call Bob.", isCropped: false)
+        #expect(live.words == ["Send", "it", "to", "Anna.", "Then", "call", "Bob"])
+        live.update("Is it ready?", isCropped: false)
+        #expect(live.words.last == "ready?")
     }
 
     @Test func emptyTextClearsEverything() {
