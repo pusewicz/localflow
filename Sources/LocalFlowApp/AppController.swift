@@ -132,7 +132,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     do {
       try await recorder.prepare()
     } catch {
-      fail("Audio input unavailable: \(error)", pane: nil)
+      log.error("audio input not ready at launch (will retry on key press): \(error)")
     }
   }
 
