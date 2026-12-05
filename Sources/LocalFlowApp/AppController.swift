@@ -75,6 +75,8 @@ final class AppController: NSObject, NSApplicationDelegate {
     private var pendingStop: Task<Recording?, Never>?
     private var pipelineTail: Task<Void, Never>?
     private var recordingLimit: Task<Void, Never>?
+    private var previewTask: Task<Void, Never>?
+    private lazy var overlay = PreviewOverlay { [weak self] in self?.statusItem.button?.window?.frame }
     private var waveformTimer: Timer?
     private var lastLevelGeneration = -1
 
@@ -219,6 +221,7 @@ final class AppController: NSObject, NSApplicationDelegate {
                 log.error("#\(id) record start failed: \(error)")
                 if let self, self.activeRecording?.id == id {
                     self.showIdle(.failed)
+                    self.overlay.finish(id: id, text: nil)
                 }
                 throw error
             }
@@ -227,6 +230,8 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         activeRecording = ActiveRecording(id: id, start: start)
         showRecording()
+        overlay.begin(id: id)
+        startPreview(id: id, after: start)
 
         recordingLimit = Task { [weak self] in
             try? await Task.sleep(for: Self.maximumRecording)
@@ -241,7 +246,10 @@ final class AppController: NSObject, NSApplicationDelegate {
         activeRecording = nil
         recordingLimit?.cancel()
         recordingLimit = nil
+        previewTask?.cancel()
+        previewTask = nil
         showIdle(phase == .ready ? .ready : .failed)
+        overlay.transcribing(id: active.id)
 
         let clock = ContinuousClock()
         let releasedAt = clock.now
@@ -259,8 +267,9 @@ final class AppController: NSObject, NSApplicationDelegate {
 
         let previous = pipelineTail
         let stages = makeStages()
-        pipelineTail = Task { [paster, log] in
+        pipelineTail = Task { [paster, log, overlay] in
             guard let recording = await stop.value else {
+                overlay.finish(id: id, text: nil)
                 await previous?.value
                 return
             }
@@ -275,6 +284,7 @@ final class AppController: NSObject, NSApplicationDelegate {
             if let text = report.textToInsert {
                 paster.paste(text)
             }
+            overlay.finish(id: id, text: report.textToInsert)
             let releaseToPaste = DictationPipeline.milliseconds(clock.now - releasedAt)
             for line in DictationSummary.lines(id: id, report: report, releaseToPasteMilliseconds: releaseToPaste) {
                 if let privateText = line.privateText {
@@ -286,11 +296,26 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func makeStages() -> DictationStages {
+    private func startPreview(id: Int, after start: Task<Void, any Error>) {
+        let stages = makeStages(cleanup: false)
+        previewTask = Task { [recorder, log, overlay] in
+            guard (try? await start.value) != nil else { return }
+            let end = await LivePreview.run(
+                audio: { await recorder.previewAudio(maximumSamples: $0) },
+                stages: stages,
+                publish: { transcript in await overlay.update(id: id, transcript: transcript) }
+            )
+            if case .failed(let reason) = end {
+                log.error("#\(id) live preview stopped: \(reason)")
+            }
+        }
+    }
+
+    private func makeStages(cleanup: Bool = true) -> DictationStages {
         let detector = detector
         let recognizer = recognizer
         let clean: (@Sendable (String) async throws -> String)? =
-            cleanupEnabled ? { @Sendable transcript in try await TextCleaner.clean(transcript) } : nil
+            cleanup && cleanupEnabled ? { @Sendable transcript in try await TextCleaner.clean(transcript) } : nil
         return DictationStages(
             detectSpeech: { try await detector.speechSeconds($0) },
             transcribe: { try await recognizer.transcribe($0) },
