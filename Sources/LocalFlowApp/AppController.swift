@@ -12,6 +12,13 @@ public enum LocalFlowMain {
             }
             dispatchMain()
         }
+        if arguments.first == "--mic-check" {
+            let seconds = arguments.dropFirst().first.flatMap(Double.init) ?? 2
+            Task {
+                exit(await MicCheck.run(seconds: seconds, rounds: 3))
+            }
+            dispatchMain()
+        }
 
         let log = Log(category: "app")
         let lock: InstanceLock
