@@ -34,12 +34,12 @@ Run audio files through the same pipeline without the menu bar app:
     script/test
     swift format lint -r Sources Tests Package.swift
     swift run -c release LocalFlow --mic-check 2
-    swift run LocalFlow --overlay-demo [listening-empty|listening|transcribing|done] [light|dark]
+    swift run LocalFlow --overlay-demo [listening-empty|listening|transcribing|done|FILE.wav] [light|dark]
 
 `script/build` and `script/test` print only diagnostics and the test summary; the full output is in
 `.build/build.log` and `.build/test.log`. `--mic-check SECONDS [ROUNDS]` records rounds and reports capture timing, levels and release-to-transcript latency
 with the live preview on (even rounds) and off. `--overlay-demo` plays a scripted dictation through the overlay,
-optionally holding at one phase for screenshots, and fails if LocalFlow ever took focus.
+optionally holding at one phase for screenshots or replaying an audio file through the real preview, and fails if LocalFlow ever took focus.
 
 | Target | Contents |
 |---|---|
