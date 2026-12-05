@@ -3,6 +3,8 @@
 Local push-to-talk dictation for macOS. Hold F20, speak, release: text is pasted into the focused app.
 ASR: Parakeet TDT 0.6B v2 (English) via FluidAudio on CoreML / Apple Neural Engine. Nothing leaves the machine
 (after the one-time model download from Hugging Face).
+Live preview: while the key is held, a glass card under the menu bar pill shows the words as they are recognised
+(the newest 14 s of audio is re-transcribed about three times a second); after release it shows the pasted text.
 Speech check: Silero VAD drops recordings without speech (keystrokes, silence) before ASR.
 Cleanup: the Apple on-device model (FoundationModels) removes filler words and applies self-corrections. It runs only
 when the transcript has fillers, corrections or repeats. If it is unavailable, fails or times out, the raw transcript
@@ -32,9 +34,12 @@ Run audio files through the same pipeline without the menu bar app:
     script/test
     swift format lint -r Sources Tests Package.swift
     swift run -c release LocalFlow --mic-check 2
+    swift run LocalFlow --overlay-demo [listening-empty|listening|transcribing|done] [light|dark]
 
 `script/build` and `script/test` print only diagnostics and the test summary; the full output is in
-`.build/build.log` and `.build/test.log`. `--mic-check` records three rounds and reports capture timing and levels.
+`.build/build.log` and `.build/test.log`. `--mic-check SECONDS [ROUNDS]` records rounds and reports capture timing, levels and release-to-transcript latency
+with the live preview on (even rounds) and off. `--overlay-demo` plays a scripted dictation through the overlay,
+optionally holding at one phase for screenshots, and fails if LocalFlow ever took focus.
 
 | Target | Contents |
 |---|---|
