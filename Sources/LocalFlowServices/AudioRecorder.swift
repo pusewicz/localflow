@@ -14,12 +14,6 @@ public struct Recording: Sendable {
     public var engineStoppedEarly: Bool
 }
 
-public struct PreviewAudio: Sendable {
-    public var samples: [Float]
-    public var isCropped: Bool
-    public var totalSamples: Int
-}
-
 public actor AudioRecorder {
     public static let outputSampleRate = Double(DictationPipeline.sampleRate)
     static let ringSeconds = 2.0
