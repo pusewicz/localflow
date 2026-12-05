@@ -77,8 +77,8 @@ public actor AudioRecorder {
         drainTask = nil
         drain(ring)
 
-        let native = captured
-        captured.removeAll(keepingCapacity: true)
+        var native: [Float] = []
+        swap(&native, &captured)
         let samples = try await Resampler.resample(native, from: inputRate, to: Self.outputSampleRate)
         return Recording(samples: samples, droppedSamples: ring.dropped, engineStoppedEarly: stoppedEarly)
     }
