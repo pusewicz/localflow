@@ -13,7 +13,7 @@ public enum LocalFlowMain {
       dispatchMain()
     }
     if arguments.first == "--overlay-demo" {
-      OverlayDemo.run(holdAt: arguments.dropFirst().first, appearance: arguments.dropFirst(2).first)
+      OverlayDemo.run(holdAt: arguments.dropFirst().first, appearance: arguments.dropFirst(2).first, backdrop: arguments.contains("--backdrop"))
     }
     if arguments.first == "--mic-check" {
       let seconds = arguments.dropFirst().first.flatMap(Double.init) ?? 2

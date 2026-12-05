@@ -1,0 +1,20 @@
+#!/bin/zsh
+set -eu
+cd "${0:A:h}/.."
+swift build -c release --product LocalFlow > .build/build.log 2>&1 || { tail -5 .build/build.log; exit 1 }
+mkdir -p docs
+for appearance in light dark; do
+  out=.build/overlay-demo-$appearance.log
+  .build/out/Products/Release/LocalFlow --overlay-demo listening $appearance --backdrop > $out 2>&1 &
+  demo=$!
+  until grep -q 'holding at listening' $out; do
+    kill -0 $demo 2>/dev/null || { cat $out; exit 1 }
+    sleep 0.2
+  done
+  sleep 0.5
+  region=$(sed -n 's/^screenshot region: //p' $out)
+  screencapture -x -R "$region" docs/overlay-$appearance.png
+  wait $demo
+  oxipng -q -o 4 --strip safe docs/overlay-$appearance.png
+  echo "docs/overlay-$appearance.png"
+done

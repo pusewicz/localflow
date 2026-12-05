@@ -14,7 +14,7 @@ enum OverlayDemo {
   ]
   static let finalText = "Hey, can you send the report to Anna by four today and copy the design team?"
 
-  static func run(holdAt hold: String?, appearance: String?) {
+  static func run(holdAt hold: String?, appearance: String?, backdrop: Bool) {
     setvbuf(stdout, nil, _IOLBF, 0)
     let app = NSApplication.shared
     if appearance == "dark" { app.appearance = NSAppearance(named: .darkAqua) }
@@ -52,6 +52,12 @@ enum OverlayDemo {
       levels[4] = 0.9
       levels[5] = 0.5
       statusItem.button?.image = PillRenderer.recording(levels: levels)
+      if backdrop, let anchor = statusItem.button?.window?.frame, let screen = NSScreen.screens.first {
+        let shown = DemoBackdropWindow.show(pill: PillRenderer.recording(levels: levels), anchor: anchor, on: screen)
+        backdropPanel = shown.panel
+        print("screenshot region: \(Int(shown.region.minX)),\(Int(shown.region.minY)),\(Int(shown.region.width)),\(Int(shown.region.height))")
+        try? await Task.sleep(for: .milliseconds(300))
+      }
       overlay.begin(id: 1)
       printAnchor(statusItem)
       if await holding("listening-empty", hold) { return finish(frontmostBefore) }
@@ -147,6 +153,7 @@ enum OverlayDemo {
     return true
   }
 
+  private static var backdropPanel: OverlayPanel?
   private static var samples = 0
   private static var samplesWithFocus = 0
 
