@@ -41,7 +41,7 @@ public enum LivePreview {
       guard window.totalSamples >= minimumSamples, window.totalSamples - lastTotal >= minimumNewSamples else { continue }
       lastTotal = window.totalSamples
       do {
-        if let speech = try await stages.detectSpeech(window.samples), speech == 0 {
+        if let speech = try? await stages.detectSpeech(window.samples), speech == 0 {
           continue
         }
         if Task.isCancelled { return .cancelled }

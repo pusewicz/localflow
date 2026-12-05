@@ -72,6 +72,13 @@ struct LivePreviewTests {
     #expect(calls.transcribedCounts.withLock { $0 } == [16_000])
   }
 
+  @Test func transcribesWhenSpeechCheckFails() async {
+    let calls = Calls()
+    let end = await run(ScriptedAudio([window(seconds: 1)]), stages: stages(calls: calls, speech: .failure(StageError())))
+    #expect(end == .recordingEnded)
+    #expect(calls.transcribedCounts.withLock { $0 } == [16_000])
+  }
+
   @Test func passesCroppingToTheTranscript() async {
     let published = Published()
     _ = await run(
