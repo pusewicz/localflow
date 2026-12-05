@@ -1,0 +1,11 @@
+#!/bin/zsh
+set -u
+cd "${0:A:h}/.."
+mkdir -p .build
+log=.build/build.log
+swift build "$@" > $log 2>&1
+code=$?
+sed 's/\x1b\[[0-9;]*m//g; s/\x1b]8;;[^\x1b]*\x1b\\//g' $log | grep -E '^[^ ]+\.swift:[0-9]+:[0-9]+: (error|warning)' | sort -u | head -40
+tail -1 $log
+[ $code -ne 0 ] && echo "full log: $log"
+exit $code
