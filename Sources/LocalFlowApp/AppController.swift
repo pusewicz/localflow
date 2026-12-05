@@ -282,7 +282,7 @@ final class AppController: NSObject, NSApplicationDelegate {
       let report = await DictationPipeline.run(recording.samples, stages: stages)
       await previous?.value
       if let text = report.textToInsert {
-        paster.paste(text)
+        await paster.paste(text)
       }
       overlay.finish(id: id, text: report.textToInsert)
       let releaseToPaste = DictationPipeline.milliseconds(clock.now - releasedAt)

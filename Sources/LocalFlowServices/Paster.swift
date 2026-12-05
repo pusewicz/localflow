@@ -19,23 +19,42 @@ public final class Paster {
 
   private let pasteboard: NSPasteboard
   private let restoreDelay: Duration
+  private let pasteSpacing: Duration
   private let postPasteShortcut: @MainActor () -> Void
+  private var pendingRestore: PendingRestore?
+  private var restoreTask: Task<Void, Never>?
+  private var lastPaste: ContinuousClock.Instant?
 
   public init(
     pasteboard: NSPasteboard = .general,
     restoreDelay: Duration = .milliseconds(500),
+    pasteSpacing: Duration = .milliseconds(250),
     postPasteShortcut: @escaping @MainActor () -> Void = Paster.postCommandV
   ) {
     self.pasteboard = pasteboard
     self.restoreDelay = restoreDelay
+    self.pasteSpacing = pasteSpacing
     self.postPasteShortcut = postPasteShortcut
   }
 
-  public func paste(_ text: String) {
-    let pending = insert(text)
-    Task {
+  public func paste(_ text: String) async {
+    if let lastPaste {
+      try? await Task.sleep(until: lastPaste + pasteSpacing, clock: .continuous)
+    }
+    restoreTask?.cancel()
+    let original = pendingRestore.flatMap { $0.changeCount == pasteboard.changeCount ? $0.snapshot : nil }
+    var pending = insert(text)
+    lastPaste = .now
+    if let original {
+      pending.snapshot = original
+    }
+    pendingRestore = pending
+    restoreTask = Task { [weak self, restoreDelay] in
       try? await Task.sleep(for: restoreDelay)
-      restore(pending)
+      guard !Task.isCancelled, let self else { return }
+      self.restore(pending)
+      self.pendingRestore = nil
+      self.restoreTask = nil
     }
   }
 
@@ -60,7 +79,7 @@ public final class Paster {
   }
 
   public func restore(_ pending: PendingRestore) {
-    // Restore later, but only if nobody else touched the clipboard in the meantime.
+    // Only restore if nobody else touched the clipboard in the meantime.
     guard pasteboard.changeCount == pending.changeCount else { return }
     pasteboard.clearContents()
     let items = pending.snapshot.items.map { entries -> NSPasteboardItem in
