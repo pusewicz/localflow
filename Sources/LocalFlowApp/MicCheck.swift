@@ -100,6 +100,7 @@ enum MicCheck {
           "peak \(peak.formatted(.number.precision(.fractionLength(4))))",
           "speech \(speech.map { "\($0)s" } ?? "n/a")",
           "dropped \(recording.droppedSamples)",
+          "input gap \(Int(recording.inputGapMilliseconds)) ms",
           "stopped early \(recording.engineStoppedEarly)",
         ]
         print(fields.joined(separator: " | "))

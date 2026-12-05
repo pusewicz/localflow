@@ -272,6 +272,9 @@ final class AppController: NSObject, NSApplicationDelegate {
       if recording.droppedSamples > 0 {
         log.error("#\(id) dropped \(recording.droppedSamples) samples (audio buffer overflow)")
       }
+      if recording.inputGapFrames > 0 {
+        log.error("#\(id) audio input stalled; \(Int(recording.inputGapMilliseconds)) ms of audio missing")
+      }
       if recording.engineStoppedEarly {
         log.error("#\(id) audio engine stopped during recording (input device changed?)")
       }

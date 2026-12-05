@@ -12,7 +12,10 @@ public struct Recording: Sendable {
   public var nativeSamples: [Float]
   public var sampleRate: Double
   public var droppedSamples: Int
+  public var inputGapFrames: Int
   public var engineStoppedEarly: Bool
+
+  public var inputGapMilliseconds: Double { sampleRate > 0 ? Double(inputGapFrames) / sampleRate * 1000 : 0 }
 
   public func samples() async throws(AudioError) -> [Float] {
     try await Resampler.resample(nativeSamples, from: sampleRate, to: AudioRecorder.outputSampleRate)
@@ -28,6 +31,7 @@ public actor AudioRecorder {
   private let queue = DispatchSerialQueue(label: "dev.localflow.audio", qos: .userInteractive)
   private let log = Log(category: "audio")
   private let meter = Mutex(LevelMeter(windowSize: 2_400))
+  private let gaps = InputGapDetector()
 
   private var engine: AVAudioEngine?
   private var ring: SampleRing?
@@ -57,6 +61,7 @@ public actor AudioRecorder {
     guard let engine, let ring else { throw .noInputDevice }
 
     ring.discardAll()
+    gaps.reset()
     captured.removeAll(keepingCapacity: true)
     preview.removeAll(keepingCapacity: true)
     previewResampler?.reset()
@@ -82,7 +87,7 @@ public actor AudioRecorder {
 
   public func stop() -> Recording {
     guard isRecording, let engine, let ring else {
-      return Recording(nativeSamples: [], sampleRate: Self.outputSampleRate, droppedSamples: 0, engineStoppedEarly: false)
+      return Recording(nativeSamples: [], sampleRate: Self.outputSampleRate, droppedSamples: 0, inputGapFrames: 0, engineStoppedEarly: false)
     }
     let stoppedEarly = !engine.isRunning
     engine.stop()
@@ -94,7 +99,7 @@ public actor AudioRecorder {
     var native: [Float] = []
     swap(&native, &captured)
     preview.removeAll(keepingCapacity: true)
-    return Recording(nativeSamples: native, sampleRate: inputRate, droppedSamples: ring.dropped, engineStoppedEarly: stoppedEarly)
+    return Recording(nativeSamples: native, sampleRate: inputRate, droppedSamples: ring.dropped, inputGapFrames: gaps.skipped, engineStoppedEarly: stoppedEarly)
   }
 
   public func previewAudio(maximumSamples: Int) -> PreviewAudio? {
@@ -146,7 +151,7 @@ public actor AudioRecorder {
 
     let ring = SampleRing(capacity: Int(format.sampleRate * Self.ringSeconds))
     let resampler = format.sampleRate == Self.outputSampleRate ? nil : try StreamingResampler(from: format.sampleRate, to: Self.outputSampleRate)
-    let sink = Self.makeSink(writingTo: ring)
+    let sink = Self.makeSink(writingTo: ring, gaps: gaps)
     engine.attach(sink)
     do {
       try engine.connectNode(engine.inputNode, to: sink, format: format)
@@ -182,8 +187,9 @@ public actor AudioRecorder {
     log.info("audio configuration changed; engine will be rebuilt\(isRecording ? " after this recording" : "")")
   }
 
-  private nonisolated static func makeSink(writingTo ring: SampleRing) -> AVAudioSinkNode {
-    AVAudioSinkNode { _, frameCount, audioBufferList in
+  private nonisolated static func makeSink(writingTo ring: SampleRing, gaps: InputGapDetector) -> AVAudioSinkNode {
+    AVAudioSinkNode { timestamp, frameCount, audioBufferList in
+      gaps.observe(sampleTime: timestamp.pointee.mSampleTime, frameCount: Int(frameCount))
       let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: audioBufferList))
       guard let first = buffers.first, let data = first.mData else { return noErr }
       let count = min(Int(frameCount), Int(first.mDataByteSize) / MemoryLayout<Float>.size)
