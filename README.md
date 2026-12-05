@@ -1,5 +1,10 @@
 # LocalFlow
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/overlay-dark.png">
+  <img src="docs/overlay-light.png" alt="LocalFlow live preview: a glass card under the menu bar shows the words as they are spoken">
+</picture>
+
 Local push-to-talk dictation for macOS. Hold F20, speak, release: text is pasted into the focused app.
 ASR: Parakeet TDT 0.6B v2 (English) via FluidAudio on CoreML / Apple Neural Engine. Nothing leaves the machine
 (after the one-time model download from Hugging Face).
