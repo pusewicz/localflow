@@ -4,7 +4,13 @@ import LocalFlowServices
 import Synchronization
 
 enum MicCheck {
+  static let minimumSeconds = Double(DictationPipeline.minimumSamples) / Double(DictationPipeline.sampleRate)
+
   static func run(seconds: Double, rounds: Int) async -> Int32 {
+    guard seconds > minimumSeconds, rounds >= 1 else {
+      print("usage: LocalFlow --mic-check [SECONDS > \(minimumSeconds)] [ROUNDS >= 1]")
+      return 2
+    }
     let clock = ContinuousClock()
     let recorder = AudioRecorder()
     let detector = SpeechDetector()
