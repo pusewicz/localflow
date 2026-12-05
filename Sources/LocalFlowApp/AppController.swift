@@ -4,6 +4,15 @@ import LocalFlowServices
 
 public enum LocalFlowMain {
     public static func run() {
+        let arguments = CommandLine.arguments.dropFirst()
+        if arguments.first == "--transcribe" {
+            let paths = Array(arguments.dropFirst())
+            Task {
+                exit(await FileTranscription.run(paths: paths))
+            }
+            dispatchMain()
+        }
+
         let log = Log(category: "app")
         let lock: InstanceLock
         do {
