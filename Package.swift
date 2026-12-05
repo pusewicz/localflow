@@ -23,6 +23,14 @@ let package = Package(
             name: "LocalFlowCore",
             swiftSettings: strictSettings
         ),
+        .target(
+            name: "LocalFlowServices",
+            dependencies: [
+                "LocalFlowCore",
+                .product(name: "FluidAudio", package: "FluidAudio"),
+            ],
+            swiftSettings: strictSettings
+        ),
         .executableTarget(
             name: "LocalFlow",
             dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
@@ -31,6 +39,11 @@ let package = Package(
         .testTarget(
             name: "LocalFlowCoreTests",
             dependencies: ["LocalFlowCore"],
+            swiftSettings: strictSettings
+        ),
+        .testTarget(
+            name: "LocalFlowServicesTests",
+            dependencies: ["LocalFlowServices", "LocalFlowCore"],
             swiftSettings: strictSettings
         ),
     ]
