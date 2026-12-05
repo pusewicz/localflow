@@ -119,7 +119,7 @@ final class AppController: NSObject, NSApplicationDelegate {
       try monitor.start()
       hotkey = monitor
     } catch {
-      fail(error.description, pane: .inputMonitoring)
+      fail(error.description, pane: Permissions.isAccessibilityTrusted ? .inputMonitoring : .accessibility)
     }
   }
 

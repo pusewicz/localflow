@@ -14,8 +14,12 @@ public enum Permissions {
   }
 
   public static func requestAccessibility() -> Bool {
-    // Prompts for Accessibility (needed to post Cmd+V) if not yet granted.
+    // Prompts for Accessibility (needed for the event tap and to post Cmd+V) if not yet granted.
     AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+  }
+
+  public static var isAccessibilityTrusted: Bool {
+    AXIsProcessTrusted()
   }
 
   @MainActor
