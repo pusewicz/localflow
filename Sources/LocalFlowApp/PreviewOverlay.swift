@@ -118,6 +118,7 @@ final class PreviewOverlay {
 struct OverlayView: View {
     let model: OverlayModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var textHeight: CGFloat = 0
 
     var body: some View {
         card
@@ -133,21 +134,40 @@ struct OverlayView: View {
         HStack(alignment: .top, spacing: 10) {
             indicator
                 .frame(width: 16, height: 18)
-            content
-                .font(.system(size: 14, weight: .regular))
-                .lineSpacing(2)
-                .lineLimit(3)
-                .truncationMode(.head)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+            caption
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .frame(minWidth: OverlayLayout.minimumCardWidth, alignment: .leading)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: OverlayLayout.cardCornerRadius, style: .continuous))
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: model.transcript)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: textHeight)
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.phase)
+    }
+
+    private var isOverflowing: Bool { textHeight > OverlayLayout.maximumTextHeight + 0.5 }
+
+    private var caption: some View {
+        captionText
+            .font(.system(size: OverlayLayout.fontSize))
+            .lineSpacing(OverlayLayout.lineSpacing)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .contentTransition(.identity)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                textHeight = $0
+            }
+            .frame(height: textHeight == 0 ? nil : min(textHeight, OverlayLayout.maximumTextHeight), alignment: .bottom)
+            .clipped()
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                        .frame(height: isOverflowing ? OverlayLayout.fadeHeight : 0)
+                    Rectangle()
+                }
+            }
     }
 
     @ViewBuilder
@@ -172,35 +192,22 @@ struct OverlayView: View {
         }
     }
 
-    @ViewBuilder
-    private var content: some View {
+    private var captionText: Text {
         switch model.phase {
         case .listening:
-            if model.transcript.isEmpty {
-                Text("Listening…").foregroundStyle(.secondary)
-            } else {
-                transcriptText
-            }
+            model.transcript.isEmpty ? Text("Listening…").foregroundStyle(.secondary) : transcriptText
         case .transcribing:
-            if model.transcript.isEmpty {
-                Text("Transcribing…").foregroundStyle(.secondary)
-            } else {
-                transcriptText
-            }
+            model.transcript.isEmpty ? Text("Transcribing…").foregroundStyle(.secondary) : transcriptText
         case .done(let text):
-            Text(text)
-                .foregroundStyle(.primary)
-                .truncationMode(.tail)
-                .transition(.opacity)
+            Text(text).foregroundStyle(.primary)
         }
     }
 
     private var transcriptText: Text {
         let tail = model.transcript.tail(maximumWords: OverlayLayout.maximumWords)
-        let ellipsis = Text(tail.isTruncated ? "… " : "").foregroundStyle(.tertiary)
         let stable = Text(tail.stable.joined(separator: " ")).foregroundStyle(.primary)
         let separator = tail.stable.isEmpty || tail.tentative.isEmpty ? "" : " "
         let tentative = Text(separator + tail.tentative.joined(separator: " ")).foregroundStyle(.secondary)
-        return Text("\(ellipsis)\(stable)\(tentative)")
+        return Text("\(stable)\(tentative)")
     }
 }
