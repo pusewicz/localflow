@@ -207,13 +207,23 @@ final class AppController: NSObject, NSApplicationDelegate {
         lastTaskId += 1
         let id = lastTaskId
         let previousStop = pendingStop
-        let start = Task { [recorder] in
+        let pressedAt = ContinuousClock.now
+        let start = Task { [weak self, recorder, log] in
             _ = await previousStop?.value
-            try await recorder.start()
+            do {
+                try await recorder.start()
+            } catch {
+                log.error("#\(id) record start failed: \(error)")
+                if let self, self.activeRecording?.id == id {
+                    self.showIdle(.failed)
+                }
+                throw error
+            }
+            let latency = Int(DictationPipeline.milliseconds(ContinuousClock.now - pressedAt))
+            log.info("#\(id) recording (mic on after \(latency) ms)")
         }
         activeRecording = ActiveRecording(id: id, start: start)
         showRecording()
-        log.info("#\(id) recording")
 
         recordingLimit = Task { [weak self] in
             try? await Task.sleep(for: Self.maximumRecording)
@@ -234,12 +244,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         let releasedAt = clock.now
         let id = active.id
         let stop = Task { [recorder, log] () -> Recording? in
-            do {
-                try await active.start.value
-            } catch {
-                log.error("#\(id) record start failed: \(error)")
-                return nil
-            }
+            guard (try? await active.start.value) != nil else { return nil }
             do {
                 return try await recorder.stop()
             } catch {
