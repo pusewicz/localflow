@@ -9,6 +9,8 @@ let strictSettings: [SwiftSetting] = [
     .treatAllWarnings(as: .error),
 ]
 
+let mainActorSettings = strictSettings + [.defaultIsolation(MainActor.self)]
+
 let package = Package(
     name: "LocalFlow",
     platforms: [.macOS(.v27)],
@@ -31,10 +33,15 @@ let package = Package(
             ],
             swiftSettings: strictSettings
         ),
+        .target(
+            name: "LocalFlowApp",
+            dependencies: ["LocalFlowCore", "LocalFlowServices"],
+            swiftSettings: mainActorSettings
+        ),
         .executableTarget(
             name: "LocalFlow",
-            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            dependencies: ["LocalFlowApp"],
+            swiftSettings: mainActorSettings
         ),
         .testTarget(
             name: "LocalFlowCoreTests",
@@ -45,6 +52,11 @@ let package = Package(
             name: "LocalFlowServicesTests",
             dependencies: ["LocalFlowServices", "LocalFlowCore"],
             swiftSettings: strictSettings
+        ),
+        .testTarget(
+            name: "LocalFlowAppTests",
+            dependencies: ["LocalFlowApp", "LocalFlowCore"],
+            swiftSettings: mainActorSettings
         ),
     ]
 )
