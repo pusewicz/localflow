@@ -27,6 +27,7 @@ public actor AudioRecorder {
   static let ringSeconds = 2.0
   static let drainInterval = Duration.milliseconds(20)
   static let levelWindowSeconds = 0.05
+  static let idleEngineTimeout = Duration.seconds(2)
 
   private let queue = DispatchSerialQueue(label: "dev.localflow.audio", qos: .userInteractive)
   private let log = Log(category: "audio")
@@ -41,6 +42,7 @@ public actor AudioRecorder {
   private var preview: [Float] = []
   private var previewFailed = false
   private var drainTask: Task<Void, Never>?
+  private var idleStopTask: Task<Void, Never>?
   private var isRecording = false
   private var configurationChanged = false
   private var configurationObserver: (any NSObjectProtocol)?
@@ -57,6 +59,8 @@ public actor AudioRecorder {
 
   public func start() throws(AudioError) {
     guard !isRecording else { return }
+    idleStopTask?.cancel()
+    idleStopTask = nil
     try prepare()
     guard let engine, let ring else { throw .noInputDevice }
 
@@ -69,12 +73,14 @@ public actor AudioRecorder {
     let windowSize = max(Int(inputRate * Self.levelWindowSeconds), 1)
     meter.withLock { $0.reset(windowSize: windowSize) }
 
-    engine.prepare()
-    do {
-      try engine.start()
-    } catch {
-      tearDownEngine()
-      throw .engineStartFailed(error.localizedDescription)
+    if !engine.isRunning {
+      engine.prepare()
+      do {
+        try engine.start()
+      } catch {
+        tearDownEngine()
+        throw .engineStartFailed(error.localizedDescription)
+      }
     }
     isRecording = true
     drainTask = Task { await self.drainLoop() }
@@ -90,8 +96,8 @@ public actor AudioRecorder {
       return Recording(nativeSamples: [], sampleRate: Self.outputSampleRate, droppedSamples: 0, inputGapFrames: 0, engineStoppedEarly: false)
     }
     let stoppedEarly = !engine.isRunning
-    engine.stop()
     isRecording = false
+    scheduleIdleStop()
     drainTask?.cancel()
     drainTask = nil
     drain(ring)
@@ -100,6 +106,21 @@ public actor AudioRecorder {
     swap(&native, &captured)
     preview.removeAll(keepingCapacity: true)
     return Recording(nativeSamples: native, sampleRate: inputRate, droppedSamples: ring.dropped, inputGapFrames: gaps.skipped, engineStoppedEarly: stoppedEarly)
+  }
+
+  private func scheduleIdleStop() {
+    idleStopTask?.cancel()
+    idleStopTask = Task {
+      try? await Task.sleep(for: Self.idleEngineTimeout)
+      guard !Task.isCancelled else { return }
+      self.stopIdleEngine()
+    }
+  }
+
+  private func stopIdleEngine() {
+    guard !isRecording, let engine, engine.isRunning else { return }
+    engine.stop()
+    log.debug("audio engine stopped after \(Self.idleEngineTimeout) idle")
   }
 
   public func previewAudio(maximumSamples: Int) -> PreviewAudio? {
@@ -173,6 +194,8 @@ public actor AudioRecorder {
   }
 
   private func tearDownEngine() {
+    idleStopTask?.cancel()
+    idleStopTask = nil
     if let configurationObserver {
       NotificationCenter.default.removeObserver(configurationObserver)
     }
