@@ -105,7 +105,6 @@ enum OverlayDemo {
     overlay.begin(id: 1)
     printAnchor(statusItem)
     let started = ContinuousClock.now
-    let maximumWords = OverlayLayout.maximumWords
     let end = await LivePreview.run(
       audio: { maximumSamples in
         let elapsed = DictationPipeline.milliseconds(ContinuousClock.now - started) / 1000
@@ -117,9 +116,8 @@ enum OverlayDemo {
       stages: stages,
       publish: { transcript in
         let elapsed = DictationPipeline.milliseconds(ContinuousClock.now - started) / 1000
-        let tail = transcript.tail(maximumWords: maximumWords)
         print(
-          "t=\(elapsed.formatted(.number.precision(.fractionLength(1)))) \(tail.isTruncated ? "… " : "")\(tail.stable.joined(separator: " ")) [\(tail.tentative.joined(separator: " "))]"
+          "t=\(elapsed.formatted(.number.precision(.fractionLength(1)))) \(transcript.stable.joined(separator: " ")) [\(transcript.tentative.joined(separator: " "))]"
         )
         await overlay.update(id: 1, transcript: transcript)
       }

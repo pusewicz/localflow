@@ -14,6 +14,8 @@ final class OverlayModel {
   var phase = Phase.listening
   var transcript = LiveTranscript()
   var isVisible = false
+  var textWidth = OverlayLayout.minimumTextWidth
+  var contentHeight = OverlayLayout.lineHeight
 }
 
 final class OverlayPanel: NSPanel {
@@ -59,6 +61,8 @@ final class PreviewOverlay {
     currentId = id
     model.transcript = LiveTranscript()
     model.phase = .listening
+    model.textWidth = OverlayLayout.minimumTextWidth
+    model.contentHeight = OverlayLayout.lineHeight
     let panel = panel ?? makePanel()
     self.panel = panel
     let screens = NSScreen.screens.map { OverlayLayout.Screen(frame: $0.frame, visibleFrame: $0.visibleFrame) }
@@ -118,7 +122,6 @@ final class PreviewOverlay {
 struct OverlayView: View {
   let model: OverlayModel
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var textHeight: CGFloat = 0
 
   var body: some View {
     card
@@ -131,21 +134,20 @@ struct OverlayView: View {
   }
 
   private var card: some View {
-    HStack(alignment: .top, spacing: 10) {
+    HStack(alignment: .top, spacing: OverlayLayout.indicatorSpacing) {
       indicator
-        .frame(width: 16, height: 18)
+        .frame(width: OverlayLayout.indicatorWidth, height: 18)
       caption
     }
-    .padding(.horizontal, 16)
+    .padding(.horizontal, OverlayLayout.horizontalPadding)
     .padding(.vertical, 12)
-    .frame(minWidth: OverlayLayout.minimumCardWidth, alignment: .leading)
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: OverlayLayout.cardCornerRadius, style: .continuous))
     .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: textHeight)
     .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: model.phase)
   }
 
-  private var isOverflowing: Bool { textHeight > OverlayLayout.maximumTextHeight + 0.5 }
+  private var visibleHeight: CGFloat { min(model.contentHeight, OverlayLayout.maximumTextHeight) }
+  private var scrollOffset: CGFloat { max(model.contentHeight - OverlayLayout.maximumTextHeight, 0) }
 
   private var caption: some View {
     captionText
@@ -154,20 +156,37 @@ struct OverlayView: View {
       .multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
       .contentTransition(.identity)
-      .onGeometryChange(for: CGFloat.self) {
-        $0.size.height
+      .onGeometryChange(for: CGSize.self) {
+        $0.size
       } action: {
-        textHeight = $0
+        measured($0)
       }
-      .frame(height: textHeight == 0 ? nil : min(textHeight, OverlayLayout.maximumTextHeight), alignment: .bottom)
+      .frame(width: OverlayLayout.maximumTextWidth, alignment: .topLeading)
+      .offset(y: -scrollOffset)
+      .frame(width: model.textWidth, height: visibleHeight, alignment: .topLeading)
       .clipped()
       .mask {
         VStack(spacing: 0) {
           LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-            .frame(height: isOverflowing ? OverlayLayout.fadeHeight : 0)
+            .frame(height: scrollOffset > 0 ? OverlayLayout.fadeHeight : 0)
           Rectangle()
         }
       }
+  }
+
+  private func measured(_ size: CGSize) {
+    let wraps = size.height > OverlayLayout.lineHeight + 0.5
+    let width = wraps ? OverlayLayout.maximumTextWidth : min(max(model.textWidth, size.width.rounded(.up)), OverlayLayout.maximumTextWidth)
+    let height: CGFloat
+    switch model.phase {
+    case .listening, .transcribing: height = max(model.contentHeight, size.height)
+    case .done: height = size.height
+    }
+    guard width != model.textWidth || height != model.contentHeight else { return }
+    withAnimation(reduceMotion ? nil : .smooth(duration: 0.4)) {
+      model.textWidth = width
+      model.contentHeight = height
+    }
   }
 
   @ViewBuilder
@@ -204,10 +223,10 @@ struct OverlayView: View {
   }
 
   private var transcriptText: Text {
-    let tail = model.transcript.tail(maximumWords: OverlayLayout.maximumWords)
-    let stable = Text(tail.stable.joined(separator: " ")).foregroundStyle(.primary)
-    let separator = tail.stable.isEmpty || tail.tentative.isEmpty ? "" : " "
-    let tentative = Text(separator + tail.tentative.joined(separator: " ")).foregroundStyle(.secondary)
+    let transcript = model.transcript
+    let stable = Text(transcript.stable.joined(separator: " ")).foregroundStyle(.primary)
+    let separator = transcript.stable.isEmpty || transcript.tentative.isEmpty ? "" : " "
+    let tentative = Text(separator + transcript.tentative.joined(separator: " ")).foregroundStyle(.secondary)
     return Text("\(stable)\(tentative)")
   }
 }

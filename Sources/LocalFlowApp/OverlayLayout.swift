@@ -7,16 +7,20 @@ enum OverlayLayout {
   static let shadowMargin: CGFloat = 18
   static let anchorGap: CGFloat = 6
   static let screenInset: CGFloat = 8
-  static let maximumWords = 60
   static let fontSize: CGFloat = 14
   static let lineSpacing: CGFloat = 2
   static let maximumLines = 3
   static let fadeHeight: CGFloat = 12
-  static let maximumTextHeight: CGFloat = {
+  static let horizontalPadding: CGFloat = 16
+  static let indicatorWidth: CGFloat = 16
+  static let indicatorSpacing: CGFloat = 10
+  static let maximumTextWidth = cardWidth - horizontalPadding * 2 - indicatorWidth - indicatorSpacing
+  static let minimumTextWidth = minimumCardWidth - horizontalPadding * 2 - indicatorWidth - indicatorSpacing
+  static let lineHeight: CGFloat = {
     let font = NSFont.systemFont(ofSize: fontSize)
-    let lineHeight = (font.ascender - font.descender + font.leading).rounded(.up)
-    return lineHeight * CGFloat(maximumLines) + lineSpacing * CGFloat(maximumLines - 1)
+    return (font.ascender - font.descender + font.leading).rounded(.up)
   }()
+  static let maximumTextHeight = lineHeight * CGFloat(maximumLines) + lineSpacing * CGFloat(maximumLines - 1)
   static let panelSize = NSSize(width: cardWidth + shadowMargin * 2, height: 150)
 
   struct Screen: Equatable {

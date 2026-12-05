@@ -34,13 +34,38 @@ struct LiveTranscriptTests {
     #expect(live.tentative == ["four", "today"])
   }
 
-  @Test func croppedWindowDropsPartialFirstWordAndAlignsWithPrevious() {
+  @Test func croppedWindowKeepsWordsThatLeftTheAudioWindow() {
     var live = LiveTranscript()
     live.update("one two three four five", isCropped: false)
     live.update("wo three four five six", isCropped: true)
-    #expect(live.isCropped)
-    #expect(live.stable == ["three", "four", "five"])
+    #expect(live.stable == ["one", "two", "three", "four", "five"])
     #expect(live.tentative == ["six"])
+    live.update("our five six seven", isCropped: true)
+    #expect(live.words == ["one", "two", "three", "four", "five", "six", "seven"])
+    #expect(live.tentative == ["seven"])
+  }
+
+  @Test func croppedWindowRevisesOnlyTheWindow() {
+    var live = LiveTranscript()
+    live.update("send the report to Anna by for", isCropped: false)
+    live.update("he report to Anna by four today", isCropped: true)
+    #expect(live.words == ["send", "the", "report", "to", "Anna", "by", "four", "today"])
+    #expect(live.tentative == ["four", "today"])
+  }
+
+  @Test func croppedWindowWithoutOverlapReplacesTheSameNumberOfWords() {
+    var live = LiveTranscript()
+    live.update("alpha beta gamma delta", isCropped: false)
+    live.update("x one two", isCropped: true)
+    #expect(live.words == ["alpha", "beta", "one", "two"])
+    #expect(live.stable == ["alpha", "beta"])
+  }
+
+  @Test func emptyCroppedWindowKeepsTheHistory() {
+    var live = LiveTranscript()
+    live.update("hello there", isCropped: false)
+    live.update("", isCropped: true)
+    #expect(live.words == ["hello", "there"])
   }
 
   @Test func dropsProvisionalFullStopFromTheLastWord() {
@@ -57,27 +82,5 @@ struct LiveTranscriptTests {
     live.update("hello", isCropped: false)
     live.update("  ", isCropped: false)
     #expect(live.isEmpty)
-  }
-
-  @Test func tailKeepsTheNewestWords() {
-    var live = LiveTranscript()
-    live.update("a b c d", isCropped: false)
-    live.update("a b c d e f", isCropped: false)
-    let tail = live.tail(maximumWords: 3)
-    #expect(tail.isTruncated)
-    #expect(tail.stable == ["d"])
-    #expect(tail.tentative == ["e", "f"])
-
-    let tentativeOnly = live.tail(maximumWords: 1)
-    #expect(tentativeOnly.stable.isEmpty)
-    #expect(tentativeOnly.tentative == ["f"])
-  }
-
-  @Test func tailReportsCroppedWindowAsTruncated() {
-    var live = LiveTranscript()
-    live.update("x one two", isCropped: true)
-    let tail = live.tail(maximumWords: 10)
-    #expect(tail.isTruncated)
-    #expect(tail.tentative == ["one", "two"])
   }
 }
