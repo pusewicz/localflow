@@ -18,7 +18,7 @@ public enum LocalFlowMain {
         if arguments.first == "--mic-check" {
             let seconds = arguments.dropFirst().first.flatMap(Double.init) ?? 2
             Task {
-                exit(await MicCheck.run(seconds: seconds, rounds: 3))
+                exit(await MicCheck.run(seconds: seconds, rounds: arguments.dropFirst(2).first.flatMap(Int.init) ?? 4))
             }
             dispatchMain()
         }

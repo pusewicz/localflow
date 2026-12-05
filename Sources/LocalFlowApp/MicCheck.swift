@@ -1,17 +1,31 @@
 import Foundation
 import LocalFlowCore
 import LocalFlowServices
+import Synchronization
 
 enum MicCheck {
     static func run(seconds: Double, rounds: Int) async -> Int32 {
         let clock = ContinuousClock()
         let recorder = AudioRecorder()
         let detector = SpeechDetector()
+        let recognizer = SpeechRecognizer()
         do {
             try await detector.load()
+            try await recognizer.load()
+            try await recognizer.warmUp()
         } catch {
-            print("VAD load failed: \(error)")
+            print("model load failed: \(error)")
+            return 1
         }
+        let previewPasses = Mutex(0)
+        let previewStages = DictationStages(
+            detectSpeech: { _ in nil },
+            transcribe: { samples in
+                previewPasses.withLock { $0 += 1 }
+                return try await recognizer.transcribe(samples)
+            },
+            clean: nil
+        )
         do {
             let prepareBegan = clock.now
             try await recorder.prepare()
@@ -25,6 +39,17 @@ enum MicCheck {
                 let startBegan = clock.now
                 try await recorder.start()
                 let startMilliseconds = DictationPipeline.milliseconds(clock.now - startBegan)
+                let withPreview = round.isMultiple(of: 2)
+                previewPasses.withLock { $0 = 0 }
+                let preview: Task<LivePreviewEnd, Never>? =
+                    withPreview
+                    ? Task {
+                        await LivePreview.run(
+                            audio: { await recorder.previewAudio(maximumSamples: $0) },
+                            stages: previewStages,
+                            publish: { _ in }
+                        )
+                    } : nil
 
                 var levelUpdates = 0
                 var lastGeneration = recorder.levels().generation
@@ -39,15 +64,21 @@ enum MicCheck {
                 }
 
                 let previewSamples = await recorder.previewAudio(maximumSamples: .max)?.totalSamples ?? 0
+                preview?.cancel()
                 let stopBegan = clock.now
                 let recording = try await recorder.stop()
                 let stopMilliseconds = DictationPipeline.milliseconds(clock.now - stopBegan)
+                _ = try await recognizer.transcribe(recording.samples)
+                let releaseToTranscript = DictationPipeline.milliseconds(clock.now - stopBegan)
+                let previewEnd = await preview?.value
                 let speech = try? await detector.speechSeconds(recording.samples)
                 let peak = recording.samples.reduce(0) { max($0, abs($1)) }
                 let fields = [
                     "round \(round)",
                     "start \(Int(startMilliseconds)) ms",
                     "stop+resample \(Int(stopMilliseconds)) ms",
+                    "release->transcript \(Int(releaseToTranscript)) ms",
+                    "preview \(withPreview ? "on (\(previewPasses.withLock { $0 }) passes, \(previewEnd.map { "\($0)" } ?? "-"))" : "off")",
                     "samples \(recording.samples.count) (expected ~\(Int(seconds * Double(DictationPipeline.sampleRate))))",
                     "level updates \(levelUpdates)",
                     "preview samples \(previewSamples)",
