@@ -221,16 +221,17 @@ final class AppController: NSObject, NSApplicationDelegate {
         log.error("#\(id) record start failed: \(error)")
         if let self, self.activeRecording?.id == id {
           self.showIdle(.failed)
-          self.overlay.finish(id: id, text: nil)
         }
         throw error
+      }
+      if let self, self.activeRecording?.id == id {
+        self.showRecording()
+        self.overlay.begin(id: id)
       }
       let latency = Int(DictationPipeline.milliseconds(ContinuousClock.now - pressedAt))
       log.info("#\(id) recording (mic on after \(latency) ms)")
     }
     activeRecording = ActiveRecording(id: id, start: start)
-    showRecording()
-    overlay.begin(id: id)
     startPreview(id: id, after: start)
 
     recordingLimit = Task { [weak self] in
