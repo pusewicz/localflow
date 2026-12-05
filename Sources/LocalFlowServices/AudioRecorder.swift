@@ -45,9 +45,7 @@ public actor AudioRecorder {
 
     public func start() throws(AudioError) {
         guard !isRecording else { return }
-        if engine == nil || configurationChanged {
-            try rebuildEngine()
-        }
+        try prepare()
         guard let engine, let ring else { throw .noInputDevice }
 
         ring.discardAll()
@@ -64,6 +62,11 @@ public actor AudioRecorder {
         }
         isRecording = true
         drainTask = Task { await self.drainLoop() }
+    }
+
+    public func prepare() throws(AudioError) {
+        guard engine == nil || configurationChanged, !isRecording else { return }
+        try rebuildEngine()
     }
 
     public func stop() async throws(AudioError) -> Recording {

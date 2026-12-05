@@ -124,6 +124,11 @@ final class AppController: NSObject, NSApplicationDelegate {
             return
         }
         log.info("microphone access: true")
+        do {
+            try await recorder.prepare()
+        } catch {
+            fail("Audio input unavailable: \(error)", pane: nil)
+        }
     }
 
     private func startCleanup() {

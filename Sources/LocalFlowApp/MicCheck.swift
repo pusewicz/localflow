@@ -12,6 +12,14 @@ enum MicCheck {
         } catch {
             print("VAD load failed: \(error)")
         }
+        do {
+            let prepareBegan = clock.now
+            try await recorder.prepare()
+            print("prepare \(Int(DictationPipeline.milliseconds(clock.now - prepareBegan))) ms")
+        } catch {
+            print("prepare failed: \(error)")
+            return 1
+        }
         for round in 1...rounds {
             do {
                 let startBegan = clock.now
