@@ -89,6 +89,30 @@ struct LivePreviewTests {
     #expect(end == .failed("stage broke"))
   }
 
+  @Test func doesNotStartTranscriptionAfterCancellationDuringSpeechCheck() async {
+    let calls = Calls()
+    let started = AsyncStream<Void>.makeStream()
+    let gate = AsyncStream<Void>.makeStream()
+    let stages = DictationStages(
+      detectSpeech: { _ in
+        started.continuation.yield()
+        for await _ in gate.stream { break }
+        return 1
+      },
+      transcribe: { samples in
+        calls.transcribedCounts.withLock { $0.append(samples.count) }
+        return "text"
+      },
+      clean: nil
+    )
+    let task = Task { await run(ScriptedAudio([window(seconds: 1)]), stages: stages) }
+    for await _ in started.stream { break }
+    task.cancel()
+    gate.continuation.yield()
+    #expect(await task.value == .cancelled)
+    #expect(calls.transcribedCounts.withLock { $0 }.isEmpty)
+  }
+
   @Test func endsWhenCancelled() async {
     let audio = ScriptedAudio(Array(repeating: window(seconds: 1), count: 1_000))
     let task = Task { await run(audio, stages: stages()) }

@@ -37,12 +37,14 @@ public enum LivePreview {
         return .cancelled
       }
       guard let window = await audio(windowSamples) else { return .recordingEnded }
+      if Task.isCancelled { return .cancelled }
       guard window.totalSamples >= minimumSamples, window.totalSamples - lastTotal >= minimumNewSamples else { continue }
       lastTotal = window.totalSamples
       do {
         if let speech = try await stages.detectSpeech(window.samples), speech == 0 {
           continue
         }
+        if Task.isCancelled { return .cancelled }
         let text = try await stages.transcribe(window.samples)
         if Task.isCancelled { return .cancelled }
         transcript.update(text, isCropped: window.isCropped)
