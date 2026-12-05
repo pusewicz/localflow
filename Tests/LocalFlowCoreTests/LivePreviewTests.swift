@@ -86,9 +86,7 @@ struct LivePreviewTests {
       stages: stages(transcript: .success("lo there friend")),
       published: published
     )
-    let last = published.transcripts.withLock { $0.last }
-    #expect(last?.isCropped == true)
-    #expect(last?.words == ["there", "friend"])
+    #expect(published.transcripts.withLock { $0.last?.words } == ["there", "friend"])
   }
 
   @Test func stopsWithFailureWhenTranscriptionFails() async {

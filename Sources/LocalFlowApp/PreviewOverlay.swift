@@ -204,10 +204,10 @@ struct OverlayView: View {
   }
 
   private var transcriptText: Text {
-    let tail = model.transcript.tail(maximumWords: OverlayLayout.maximumWords)
-    let stable = Text(tail.stable.joined(separator: " ")).foregroundStyle(.primary)
-    let separator = tail.stable.isEmpty || tail.tentative.isEmpty ? "" : " "
-    let tentative = Text(separator + tail.tentative.joined(separator: " ")).foregroundStyle(.secondary)
+    let transcript = model.transcript
+    let stable = Text(transcript.stable.joined(separator: " ")).foregroundStyle(.primary)
+    let separator = transcript.stable.isEmpty || transcript.tentative.isEmpty ? "" : " "
+    let tentative = Text(separator + transcript.tentative.joined(separator: " ")).foregroundStyle(.secondary)
     return Text("\(stable)\(tentative)")
   }
 }

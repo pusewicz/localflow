@@ -7,7 +7,6 @@ enum OverlayLayout {
   static let shadowMargin: CGFloat = 18
   static let anchorGap: CGFloat = 6
   static let screenInset: CGFloat = 8
-  static let maximumWords = 60
   static let fontSize: CGFloat = 14
   static let lineSpacing: CGFloat = 2
   static let maximumLines = 3

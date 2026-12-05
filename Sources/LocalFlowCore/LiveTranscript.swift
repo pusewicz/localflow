@@ -3,7 +3,6 @@ public struct LiveTranscript: Equatable, Sendable {
 
   public private(set) var stable: [String] = []
   public private(set) var tentative: [String] = []
-  public private(set) var isCropped = false
 
   public init() {}
 
@@ -18,20 +17,16 @@ public struct LiveTranscript: Equatable, Sendable {
     if let last = current.last, last.hasSuffix("."), !last.hasSuffix("..") {
       current[current.count - 1] = String(last.dropLast())
     }
-    let settled = Self.settledCount(previous: words, current: current)
-    stable = Array(current[..<settled])
-    tentative = Array(current[settled...])
-    isCropped = cropped
-  }
-
-  public func tail(maximumWords: Int) -> (isTruncated: Bool, stable: [String], tentative: [String]) {
-    let all = words
-    guard all.count > maximumWords else { return (isCropped, stable, tentative) }
-    let dropCount = all.count - maximumWords
-    if dropCount >= stable.count {
-      return (true, [], Array(tentative.dropFirst(dropCount - stable.count)))
+    let previous = words
+    if cropped {
+      let alignment = Self.croppedAlignment(previous: previous, current: current)
+      stable = Array(previous[..<alignment.offset]) + Array(current[..<alignment.run])
+      tentative = Array(current[alignment.run...])
+    } else {
+      let settled = Self.settledCount(previous: previous, current: current)
+      stable = Array(current[..<settled])
+      tentative = Array(current[settled...])
     }
-    return (true, Array(stable.dropFirst(dropCount)), tentative)
   }
 
   static func settledCount(previous: [String], current: [String]) -> Int {
@@ -40,13 +35,33 @@ public struct LiveTranscript: Equatable, Sendable {
     let currentKeys = current.map(key)
     var best = 0
     for offset in 0...min(maximumAlignmentOffset, previousKeys.count - 1) {
-      var run = 0
-      while offset + run < previousKeys.count, run < currentKeys.count, previousKeys[offset + run] == currentKeys[run] {
-        run += 1
-      }
-      best = max(best, run)
+      best = max(best, matchingRun(previousKeys, from: offset, currentKeys))
     }
     return best
+  }
+
+  static func croppedAlignment(previous: [String], current: [String]) -> (offset: Int, run: Int) {
+    let fallback = max(previous.count - current.count, 0)
+    guard !previous.isEmpty, !current.isEmpty else { return (current.isEmpty ? previous.count : fallback, 0) }
+    let previousKeys = previous.map(key)
+    let currentKeys = current.map(key)
+    let minimumRun = min(2, currentKeys.count)
+    var best = (offset: fallback, run: 0)
+    for offset in max(fallback - maximumAlignmentOffset, 0)..<previousKeys.count {
+      let run = matchingRun(previousKeys, from: offset, currentKeys)
+      if run >= minimumRun, run > best.run {
+        best = (offset, run)
+      }
+    }
+    return best
+  }
+
+  static func matchingRun(_ previous: [String], from offset: Int, _ current: [String]) -> Int {
+    var run = 0
+    while offset + run < previous.count, run < current.count, previous[offset + run] == current[run] {
+      run += 1
+    }
+    return run
   }
 
   static func key(_ word: String) -> String {
