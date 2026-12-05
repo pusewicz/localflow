@@ -28,9 +28,13 @@ Run audio files through the same pipeline without the menu bar app:
 
 ## Development
 
-    swift build
-    swift test
+    script/build
+    script/test
     swift format lint -r Sources Tests Package.swift
+    swift run -c release LocalFlow --mic-check 2
+
+`script/build` and `script/test` print only diagnostics and the test summary; the full output is in
+`.build/build.log` and `.build/test.log`. `--mic-check` records three rounds and reports capture timing and levels.
 
 | Target | Contents |
 |---|---|
