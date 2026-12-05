@@ -58,6 +58,8 @@ enum MicCheck {
           } : nil
 
         var levelUpdates = 0
+        var firstAudioMilliseconds: Double?
+        var lastAudioMilliseconds: Double?
         var lastGeneration = recorder.levels().generation
         let deadline = clock.now + .seconds(seconds)
         while clock.now < deadline {
@@ -65,6 +67,10 @@ enum MicCheck {
           let generation = recorder.levels().generation
           if generation != lastGeneration {
             levelUpdates += 1
+            lastAudioMilliseconds = DictationPipeline.milliseconds(clock.now - startBegan)
+            if firstAudioMilliseconds == nil {
+              firstAudioMilliseconds = DictationPipeline.milliseconds(clock.now - startBegan)
+            }
             lastGeneration = generation
           }
         }
@@ -88,6 +94,8 @@ enum MicCheck {
           "preview \(withPreview ? "on (\(previewPasses.withLock { $0 }) passes, \(previewEnd.map { "\($0)" } ?? "-"))" : "off")",
           "samples \(samples.count) (expected ~\(Int(seconds * Double(DictationPipeline.sampleRate))))",
           "level updates \(levelUpdates)",
+          "first audio \(firstAudioMilliseconds.map { "\(Int($0)) ms" } ?? "none")",
+          "last audio \(lastAudioMilliseconds.map { "\(Int($0)) ms" } ?? "none")",
           "preview samples \(previewSamples)",
           "peak \(peak.formatted(.number.precision(.fractionLength(4))))",
           "speech \(speech.map { "\($0)s" } ?? "n/a")",
