@@ -47,6 +47,7 @@ public final class SampleRing: Sendable {
 
     public func discardAll() {
         read.store(written.load(ordering: .acquiring), ordering: .releasing)
+        droppedSamples.store(0, ordering: .relaxed)
     }
 }
 

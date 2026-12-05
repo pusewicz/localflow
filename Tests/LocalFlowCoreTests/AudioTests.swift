@@ -88,6 +88,14 @@ struct SampleRingTests {
         #expect(ring.drain(into: &out) == 0)
     }
 
+    @Test func discardAllResetsDroppedCount() {
+        let ring = SampleRing(capacity: 2)
+        write(ring, [1, 2, 3])
+        #expect(ring.dropped == 1)
+        ring.discardAll()
+        #expect(ring.dropped == 0)
+    }
+
     @Test func concurrentProducerAndConsumerKeepOrder() async {
         let ring = SampleRing(capacity: 1_024)
         let total = 200_000
