@@ -103,7 +103,8 @@ public enum DictationPipeline {
 
   static func padded(_ samples: [Float]) -> [Float] {
     var samples = samples
-    // Guess: the model may reject very short input, so pad to 1 s with silence.
+    // FluidAudio accepts 0.3 s and up (ASRConstants.minimumAudioDurationSeconds), so this padding to 1 s is not
+    // required; it stays until short-clip accuracy with and without it has been compared.
     if samples.count < minimumTranscribedSamples { samples += [Float](repeating: 0, count: minimumTranscribedSamples - samples.count) }
     return samples
   }
